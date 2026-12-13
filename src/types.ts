@@ -10,3 +10,8 @@ export interface CodexUsage {
   weekly: QuotaWindow | null;
   updatedAt: number;
 }
+
+export interface CodexCredentials {
+  token: string;
+  accountId: string;
+}

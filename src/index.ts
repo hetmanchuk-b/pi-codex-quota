@@ -1,6 +1,8 @@
 import type {ExtensionAPI} from "@earendil-works/pi-coding-agent";
 import {CodexUsage} from "./types";
 import {formatQuotaWindow, formatStatus} from "./formatter";
+import {getCodexCredentials} from "./auth";
+import {fetchCodexUsage} from "./client";
 
 function createMockUsage(now: number): CodexUsage {
   return {
@@ -57,6 +59,25 @@ export default function (pi: ExtensionAPI) {
     handler: async (_args, ctx) => {
       if (!ctx.hasUI) return
       ctx.ui.setWidget("codex-quota-details", undefined)
+    }
+  })
+
+  pi.registerCommand('quota-check', {
+    description: "Check Codex usage endpoint",
+    handler: async (_args, ctx) => {
+      if (!ctx.hasUI) return
+
+      try {
+        const credentials = await getCodexCredentials(ctx)
+        const raw = await fetchCodexUsage(credentials)
+        const isObject = raw !== null && typeof raw === 'object' && !Array.isArray(raw)
+        ctx.ui.notify(
+          isObject ? 'Usage JSON received' : 'Unexpected JSON root',
+          isObject ? 'info' : 'warning'
+        )
+      } catch (error) {
+        ctx.ui.notify('Usage check failed. Verify login and endpoint access', 'error')
+      }
     }
   })
 }
