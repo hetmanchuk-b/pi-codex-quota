@@ -64,7 +64,7 @@ export function parseCodexUsage(raw: unknown, now: number = Date.now()): CodexUs
 
     if (window.durationMinutes === 300 && !result.fiveHour) {
       result.fiveHour = window
-    } else if (window.durationMinutes === 10000 && !result.weekly) {
+    } else if (window.durationMinutes === 7 * 24 * 60 && !result.weekly) {
       result.weekly = window
     } else {
       result.otherWindows.push(window)

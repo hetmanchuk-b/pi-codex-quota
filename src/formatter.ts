@@ -13,23 +13,26 @@ export function formatDuration(milliseconds: number): string {
   return `${minutes}m`;
 }
 
+type PercentFormatter = (text: string, remaining: number) => string;
+
 export function formatQuotaWindow(
   label: string,
   window: QuotaWindow | null,
-  now: number
+  now: number,
+  formatPercent: PercentFormatter = (text) => text,
 ): string {
   if (!window) return `${label}: unavailable`
 
   const remaining = getRemainingPercent(window.usedPercent)
   const reset = window.resetAt !== null ? formatDuration(window.resetAt - now) : 'unknown'
-  return `${label}: ${remaining}% left (reset: ${reset})`
+  return `${label}: ${formatPercent(`${remaining}%`, remaining)} left (reset: ${reset})`
 }
 
-export function formatStatus(usage: CodexUsage, now: number): string {
+export function formatStatus(usage: CodexUsage, now: number, formatPercent?: PercentFormatter): string {
   const parts = [
     "Codex",
-    formatQuotaWindow("5h", usage.fiveHour, now),
-    formatQuotaWindow("Week", usage.weekly, now),
+    formatQuotaWindow("5h", usage.fiveHour, now, formatPercent),
+    formatQuotaWindow("Week", usage.weekly, now, formatPercent),
   ];
   if (usage.otherWindows.length > 0) parts.push("more in /quota");
   if (usage.warnings.length > 0) parts.push("partial data");

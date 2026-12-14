@@ -37,7 +37,12 @@ export default function (pi: ExtensionAPI) {
       tags.push(`retry >=${Math.ceil((state.retryAt - now) / 1000)}s`);
     }
     if (state.paused) tags.push("auto paused");
-    const base = state.data ? formatStatus(state.data, now) : "Codex | unavailable";
+    const formatPercent = (text: string, remaining: number): string => {
+      if (remaining < 15) return ctx.ui.theme.fg("error", text);
+      if (remaining < 30) return ctx.ui.theme.fg("warning", text);
+      return text;
+    };
+    const base = state.data ? formatStatus(state.data, now, formatPercent) : "Codex | unavailable";
     ctx.ui.setStatus("codex-quota", [base, ...tags].join(" | "));
 
     if (!detailsVisible) {
@@ -48,10 +53,10 @@ export default function (pi: ExtensionAPI) {
     if (state.data) {
       lines.push(
         `Plan: ${state.data.planType ?? "unknown"}`,
-        formatQuotaWindow("5-hour limit", state.data.fiveHour, now),
-        formatQuotaWindow("Weekly limit", state.data.weekly, now),
+        formatQuotaWindow("5-hour limit", state.data.fiveHour, now, formatPercent),
+        formatQuotaWindow("Weekly limit", state.data.weekly, now, formatPercent),
         ...state.data.otherWindows.map((window) => formatQuotaWindow(
-          `${window.durationMinutes}m window`, window, now,
+          `${window.durationMinutes}m window`, window, now, formatPercent,
         )),
         ...state.data.warnings,
         `Updated: ${new Date(state.data.updatedAt).toLocaleTimeString()}`,
