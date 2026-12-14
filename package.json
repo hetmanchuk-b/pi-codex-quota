@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "pi": {
     "extensions": [
@@ -18,6 +19,10 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "^1.10.0",
     "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

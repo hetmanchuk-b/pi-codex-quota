@@ -1,3 +1,5 @@
+import {nonEmptyStringSchema, timestampSchema} from "./schemas";
+
 export type QuotaErrorCode =
   | "login" | "account" | "unsupported" | "unauthorized" | "forbidden"
   | "rate-limit" | "server" | "http" | "timeout" | "network" | "schema";
@@ -22,11 +24,12 @@ export function parseRetryAfter(
   value: string | null,
   now: number,
 ): number {
-  if (!value?.trim()) return 0;
-  const text = value.trim();
+  const parsed = nonEmptyStringSchema.safeParse(value);
+  if (!parsed.success || !timestampSchema.safeParse(now).success) return 0;
+  const text = parsed.data;
   const at = /^\d+$/.test(text)
     ? now + Number(text) * 1000
     : Date.parse(text);
-  if (!Number.isFinite(at) || at > 8_640_000_000_000_000) return 0;
+  if (!timestampSchema.safeParse(at).success) return 0;
   return Math.max(now, at);
 }

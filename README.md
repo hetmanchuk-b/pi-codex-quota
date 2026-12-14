@@ -26,10 +26,11 @@ In Pi, sign in with `/login` and select an `openai-codex` model. Quota tracking 
 ## Development
 
 ```bash
-npx tsc --noEmit
+npm run typecheck
+npm test
 ```
 
-Automated tests are not configured yet.
+Runtime validation uses Zod schemas in `src/schemas.ts`. Tests cover quota parsing, authentication, and retry timing.
 
 ## Limitations
 

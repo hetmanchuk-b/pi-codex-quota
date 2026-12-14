@@ -1,50 +1,37 @@
 import {CodexUsage, QuotaWindow} from "./types";
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (!value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return null
-  }
-  return value as Record<string, unknown>
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
+import {codexUsageResponseSchema, quotaWindowResponseSchema, timestampSchema} from "./schemas";
 
 function parseWindow(value: unknown, now: number): QuotaWindow | null {
-  const row = asRecord(value)
-  if (!row) return null
-
-  const used = row.used_percent
-  const seconds = row.limit_window_seconds
-  if (!isFiniteNumber(used) || used < 0 || used > 100) return null
-  if (!isFiniteNumber(seconds) || seconds <= 0) return null
+  const parsed = quotaWindowResponseSchema.safeParse(value)
+  if (!parsed.success) return null
+  const row = parsed.data
 
   let resetAt: number | null = null
-  if (isFiniteNumber(row.reset_at) && row.reset_at > 0) {
+  if (row.reset_at !== undefined) {
     resetAt = row.reset_at * 1000
-  } else if (isFiniteNumber(row.reset_after_seconds) && row.reset_after_seconds >= 0) {
+  } else if (row.reset_after_seconds !== undefined) {
     resetAt = now + row.reset_after_seconds * 1000
   }
 
-  if (resetAt !== null && (!Number.isFinite(resetAt) || Math.abs(resetAt) > 8_640_000_000_000_000)) {
+  if (!timestampSchema.nullable().safeParse(resetAt).success) {
     resetAt = null
   }
 
-  return {usedPercent: used, durationMinutes: seconds / 60, resetAt}
+  return {usedPercent: row.used_percent, durationMinutes: row.limit_window_seconds / 60, resetAt}
 }
 
 export function parseCodexUsage(raw: unknown, now: number = Date.now()): CodexUsage {
-  if (!Number.isFinite(now) || Math.abs(now) > 8_640_000_000_000_000) {
+  if (!timestampSchema.safeParse(now).success) {
     throw new Error('Invalid receipt time')
   }
 
-  const root = asRecord(raw)
-  const limits = asRecord(root?.rate_limit)
-  if (!limits) throw new Error('Usage response has no rate_limit object')
+  const parsed = codexUsageResponseSchema.safeParse(raw)
+  if (!parsed.success) throw new Error('Usage response has no rate_limit object')
+  const root = parsed.data
+  const limits = root.rate_limit
 
   const result: CodexUsage = {
-    planType: typeof root?.plan_type === 'string' ? root.plan_type : undefined,
+    planType: root.plan_type,
     fiveHour: null,
     weekly: null,
     otherWindows: [],
