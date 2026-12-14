@@ -4,6 +4,7 @@
   "description": "Pi extension that displays OpenAI Codex subscription quota, reset times, and usage status in the terminal.",
   "type": "module",
   "files": [
+    "index.ts",
     "src",
     "README.md"
   ],
@@ -21,7 +22,7 @@
   },
   "pi": {
     "extensions": [
-      "./src/index.ts"
+      "./index.ts"
     ]
   },
   "keywords": [

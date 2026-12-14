@@ -13,7 +13,7 @@ A TypeScript extension for [Pi](https://github.com/earendil-works/pi) that shows
 
 ```bash
 npm install
-pi -e ./src/index.ts
+pi -e ./index.ts
 ```
 
 In Pi, sign in with `/login` and select an `openai-codex` model. Quota tracking starts automatically in interactive sessions.
