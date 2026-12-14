@@ -119,7 +119,7 @@ export class UsageService {
         && !isStale(this.state.data, this.now())) return;
 
       const usage = await this.request(credentials, signal);
-      // Перевір акаунт ще раз, перш ніж зберегти відповідь.
+      // Recheck the account before storing the response.
       const current = await this.credentials(signal);
       if (current.accountId !== credentials.accountId) {
         this.selectAccount(current.accountId);

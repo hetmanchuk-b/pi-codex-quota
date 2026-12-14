@@ -1,8 +1,20 @@
 {
   "name": "pi-codex-quota",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Pi extension that displays OpenAI Codex subscription quota, reset times, and usage status in the terminal.",
+  "type": "module",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "homepage": "https://github.com/hetmanchuk-b/pi-codex-quota#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hetmanchuk-b/pi-codex-quota.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hetmanchuk-b/pi-codex-quota/issues"
+  },
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit"
@@ -12,10 +24,19 @@
       "./src/index.ts"
     ]
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "openai",
+    "codex",
+    "quota",
+    "usage"
+  ],
+  "author": "hetmanchuk-b (https://github.com/hetmanchuk-b)",
   "license": "ISC",
-  "type": "module",
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "^1.10.0",
     "@types/node": "^26.6.12",
