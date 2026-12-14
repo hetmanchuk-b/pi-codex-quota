@@ -1,83 +1,122 @@
-import type {ExtensionAPI} from "@earendil-works/pi-coding-agent";
-import {CodexUsage} from "./types";
+import {ExtensionAPI, ExtensionContext} from "@earendil-works/pi-coding-agent";
+import {isStale, UsageService} from "./usage-service";
 import {formatQuotaWindow, formatStatus} from "./formatter";
 import {getCodexCredentials} from "./auth";
 import {fetchCodexUsage} from "./client";
-
-function createMockUsage(now: number): CodexUsage {
-  return {
-    planType: "plus",
-    fiveHour: {
-      usedPercent: 22,
-      resetAt: now + 2 * 60 * 60 * 1000,
-      durationMinutes: 300
-    },
-    weekly: {
-      usedPercent: 58,
-      resetAt: now + 3 * 24 * 60 * 60 * 1000,
-      durationMinutes: 10_000,
-    },
-    updatedAt: now
-  }
-}
+import {parseCodexUsage} from "./parser";
 
 export default function (pi: ExtensionAPI) {
-  let usage: CodexUsage | null = null;
+  let service: UsageService | null = null;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let detailsVisible = false;
 
-  pi.on('session_start', (_event, ctx) => {
+  function stop() {
+    if (timer) clearInterval(timer);
+    timer = null;
+    service?.dispose();
+    service = null;
+  }
+
+  function paint(ctx: ExtensionContext) {
+    if (!ctx.hasUI) return;
+    if (!service) {
+      ctx.ui.setStatus("codex-quota", undefined);
+      ctx.ui.setWidget("codex-quota-details", undefined);
+      return;
+    }
+    const state = service.state;
     const now = Date.now();
-    usage = createMockUsage(now);
+    const tags: string[] = [];
+    if (state.data && (state.error || isStale(state.data, now))) {
+      const age = Math.max(0, Math.floor((now - state.data.updatedAt) / 60_000));
+      tags.push(`stale ${age}m`);
+    }
+    if (state.loading) tags.push("checking");
+    if (state.error) tags.push(state.error.code);
+    if (state.retryAt > now) {
+      tags.push(`retry >=${Math.ceil((state.retryAt - now) / 1000)}s`);
+    }
+    if (state.paused) tags.push("auto paused");
+    const base = state.data ? formatStatus(state.data, now) : "Codex | unavailable";
+    ctx.ui.setStatus("codex-quota", [base, ...tags].join(" | "));
 
-    if (!ctx.hasUI) return
+    if (!detailsVisible) {
+      ctx.ui.setWidget("codex-quota-details", undefined);
+      return;
+    }
+    const lines = ["Codex subscription usage", ...tags];
+    if (state.data) {
+      lines.push(
+        `Plan: ${state.data.planType ?? "unknown"}`,
+        formatQuotaWindow("5-hour limit", state.data.fiveHour, now),
+        formatQuotaWindow("Weekly limit", state.data.weekly, now),
+        ...state.data.otherWindows.map((window) => formatQuotaWindow(
+          `${window.durationMinutes}m window`, window, now,
+        )),
+        ...state.data.warnings,
+        `Updated: ${new Date(state.data.updatedAt).toLocaleTimeString()}`,
+      );
+    }
+    if (state.error) lines.push(state.error.message);
+    lines.push("Refresh with /quota. Hide with /quota-hide");
+    ctx.ui.setWidget("codex-quota-details", lines);
+  }
 
-    ctx.ui.setStatus("codex-quota", formatStatus(usage, now))
-  })
+  async function update(ctx: ExtensionContext, force = false) {
+    const current = service;
+    if (!current) return;
+    const work = current.refresh(force);
+    paint(ctx);
+    await work;
+    if (service === current) paint(ctx);
+  }
+
+  function start(ctx: ExtensionContext) {
+    stop();
+    if (!ctx.hasUI || ctx.model?.provider !== "openai-codex") {
+      paint(ctx);
+      return;
+    }
+    service = new UsageService({
+      resolveCredentials: () => getCodexCredentials(ctx),
+      fetchUsage: fetchCodexUsage,
+      parseUsage: parseCodexUsage,
+    });
+    const initial = service;
+    timer = setInterval(() => {
+      if (service === initial) void update(ctx);
+    }, 60_000);
+    timer.unref();
+    void update(ctx);
+  }
+
+  pi.on("session_start", (_event, ctx) => {
+    detailsVisible = false;
+    start(ctx);
+  });
+  pi.on("model_select", (_event, ctx) => start(ctx));
+  pi.on("session_shutdown", () => stop());
+  pi.on("agent_settled", async (_event, ctx) => update(ctx));
 
   pi.registerCommand("quota", {
-    description: "Show mock Codex subscription limits",
+    description: "Refresh Codex quota and show details",
     handler: async (_args, ctx) => {
-      if (!ctx.hasUI) return
-      if (!usage) {
-        ctx.ui.notify("Quota data in unavailable", "warning")
-        return
+      if (!ctx.hasUI) return;
+      if (ctx.model?.provider !== "openai-codex") {
+        ctx.ui.notify("Select an openai-codex model", "info");
+        return;
       }
-
-      const now = Date.now();
-      ctx.ui.setStatus("codex-quota", formatStatus(usage, now))
-      ctx.ui.setWidget("codex-quota-details", [
-        `MOCK DATA | Plan: ${usage.planType ?? "unknown"}`,
-        formatQuotaWindow('5-hour limit', usage.fiveHour, now),
-        formatQuotaWindow('Weekly limit', usage.weekly, now),
-        `Updated: ${new Date(usage.updatedAt).toLocaleTimeString()}`,
-        'Hide details with /quota-hide'
-      ])
-    }
-  })
+      detailsVisible = true;
+      if (!service) start(ctx);
+      await update(ctx, true);
+    },
+  });
 
   pi.registerCommand("quota-hide", {
     description: "Hide quota details",
     handler: async (_args, ctx) => {
-      if (!ctx.hasUI) return
-      ctx.ui.setWidget("codex-quota-details", undefined)
-    }
-  })
-
-  pi.registerCommand('quota-check', {
-    description: "Check Codex usage endpoint",
-    handler: async (_args, ctx) => {
-      if (!ctx.hasUI) return
-
-      try {
-        const credentials = await getCodexCredentials(ctx)
-        const raw = await fetchCodexUsage(credentials)
-        const isObject = raw !== null && typeof raw === 'object' && !Array.isArray(raw)
-        ctx.ui.notify(
-          isObject ? 'Usage JSON received' : 'Unexpected JSON root',
-          isObject ? 'info' : 'warning'
-        )
-      } catch (error) {
-        ctx.ui.notify('Usage check failed. Verify login and endpoint access', 'error')
-      }
-    }
-  })
+      detailsVisible = false;
+      paint(ctx);
+    },
+  });
 }
